@@ -221,6 +221,11 @@ body{background:var(--bg);font-variant-numeric:tabular-nums;-webkit-font-smoothi
   .kpi-val{font-size:18px;white-space:nowrap}.kpi-card{padding:14px}
   .page-tabs{display:flex;width:100%}.ptab{flex:1;padding:9px 8px}
 }
+/* Mobile: angka tidak dikecilkan. Card yang angkanya kepanjangan (ditandai .kpi-long oleh skrip fit di bawah) tampil 1 kolom penuh. */
+@media(max-width:750px){
+  .kpi-val{white-space:nowrap}
+  .kpi-card.kpi-long{grid-column:1/-1}
+}
 
 /* ═══ PANEL PER BISNIS (Report CEO) ═══ */
 .biz{border-radius:24px;padding:20px 20px 18px;margin-bottom:22px;border:1px solid}
@@ -2523,6 +2528,39 @@ if('serviceWorker' in navigator){
 document.body.classList.remove('dark');try{localStorage.removeItem('exec_theme');}catch(e){}
 SEL_MONTH=nowYM();
 loadData(false);
+</script>
+<script>
+// ── MOBILE: card dengan angka panjang jadi 1 kolom ─────
+// Ukuran font tidak diubah. Setelah render (dan saat tab/ukuran layar berubah) tiap .kpi-val diukur;
+// kalau angkanya tidak muat di kolomnya, card itu diberi .kpi-long supaya melebar penuh.
+(function(){
+  var mq=window.matchMedia('(max-width:750px)'),timer=0,mo=null;
+  function fit(){
+    timer=0;
+    var cards=Array.prototype.slice.call(document.querySelectorAll('.kpi-card'));
+    cards.forEach(function(c){c.classList.remove('kpi-long');});
+    if(mq.matches){
+      var hit=[];
+      cards.forEach(function(c){
+        var v=c.querySelector('.kpi-val');
+        if(v&&v.offsetParent!==null&&v.scrollWidth>v.clientWidth+1)hit.push(c);
+      });
+      hit.forEach(function(c){c.classList.add('kpi-long');});
+    }
+    if(mo)mo.takeRecords();
+  }
+  function later(){if(!timer)timer=setTimeout(fit,120);}
+  window.addEventListener('resize',later);
+  window.addEventListener('orientationchange',later);
+  window.addEventListener('load',later);
+  if(mq.addEventListener)mq.addEventListener('change',later);
+  if(document.fonts&&document.fonts.ready)document.fonts.ready.then(later);
+  if(window.MutationObserver){
+    mo=new MutationObserver(later);
+    mo.observe(document.body,{childList:true,subtree:true,characterData:true,attributes:true,attributeFilter:['style','hidden']});
+  }
+  later();
+})();
 </script>
 </body>
 </html>

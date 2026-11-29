@@ -2552,7 +2552,7 @@ loadData(false);
       // Card 1 kolom: angka dibesarkan. Dicari ukuran terbesar yang masih muat untuk SEMUA card 1 kolom yang tampil (ukurannya seragam).
       if(hit.length){
         var base=parseFloat(getComputedStyle(hit[0].querySelector('.kpi-val')).fontSize)||18;
-        [base+14,base+10,base+8,base+6,base+4,base+2].filter(function(px){return px<=36;}).some(function(px){
+        [30,28,26,24,22,20].filter(function(px){return px>base;}).some(function(px){
           root.style.setProperty('--kpi-long-fs',px+'px');
           var fits=hit.every(function(c){var v=c.querySelector('.kpi-val');return v.scrollWidth<=v.clientWidth+1;});
           if(!fits)root.style.removeProperty('--kpi-long-fs');

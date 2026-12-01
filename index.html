@@ -261,13 +261,14 @@ body{background:var(--bg);font-variant-numeric:tabular-nums;-webkit-font-smoothi
 .jasa-wrap .chart-badge{background:var(--ac-l);color:var(--ac-d)}
 .jasa-wrap .slbl.jasa-sec{padding-top:24px}
 #kpi-jasa{grid-template-columns:repeat(2,1fr)}
-#kpi-jlb,#kpi-jlr{grid-template-columns:repeat(4,1fr)}
+#kpi-jlb{grid-template-columns:repeat(5,1fr)}
 .jlb-bar{display:flex;height:16px;border-radius:99px;overflow:hidden;background:var(--bdr)}
 .jlb-seg{height:100%}
 .jlb-legend{display:flex;flex-wrap:wrap;gap:8px 18px;margin-top:12px;font-size:12px;color:var(--txt2)}
 .jlb-legend b{color:var(--txt)}
 .jlb-legend i{display:inline-block;width:10px;height:10px;border-radius:50%;margin-right:6px;vertical-align:-1px}
-@media(max-width:1100px){#kpi-jlb,#kpi-jlr{grid-template-columns:repeat(2,1fr)}}
+@media(max-width:1200px){#kpi-jlb{grid-template-columns:repeat(3,1fr)}}
+@media(max-width:750px){#kpi-jlb{grid-template-columns:repeat(2,1fr)}}
 .jasa-grow-up{color:#16A34A;font-weight:700}.jasa-grow-dn{color:#DC2626;font-weight:700}.jasa-grow-nt{color:var(--mut);font-weight:600}
 .jasa-pipe .kpi-grid{margin-bottom:12px}
 #kpi-pipeline{grid-template-columns:repeat(5,1fr)}
@@ -513,11 +514,9 @@ body{background:var(--bg);font-variant-numeric:tabular-nums;-webkit-font-smoothi
     <span class="slbl jasa-sec">🌱 Kontribusi Meta Ads</span>
     <div class="jasa-src" style="font-size:12.5px;font-weight:600;color:var(--txt2);margin-bottom:4px">Meta Ads sebagai penghasil Leads Baru</div>
     <div class="jasa-src" id="jlb-src"></div>
-    <div class="jasa-src" style="font-size:12.5px;font-weight:700;color:var(--txt2);margin:14px 0 6px">Rasio terhadap Lead Masuk (traffic)</div>
-    <div class="kpi-grid" id="kpi-jlr"></div>
-    <div id="note-jlr" style="margin:12px 0 18px"></div>
-    <div class="jasa-src" style="font-size:12.5px;font-weight:700;color:var(--txt2);margin:0 0 6px">Komposisi survey</div>
+    <div class="jasa-src" style="font-size:12.5px;font-weight:700;color:var(--txt2);margin:14px 0 6px">Komposisi survey</div>
     <div class="kpi-grid" id="kpi-jlb"></div>
+    <div id="note-jlr" style="margin:12px 0 0"></div>
     <div class="chart-box" id="jlb-box" style="margin-top:12px">
       <div class="chart-hd">
         <div class="chart-title">Asal Survey: Leads Baru vs Lainnya</div>
@@ -2144,7 +2143,7 @@ function renderJasaLeadsBaru(cur,periodLabel,isCurrent){
 // tidak dihitung di rasio ini, supaya pembilang dan penyebut mencakup rentang waktu yang sama.
 function jlrDay(d){var x=d instanceof Date?d:new Date(d);if(isNaN(x))return '';return x.getFullYear()+'-'+String(x.getMonth()+1).padStart(2,'0')+'-'+String(x.getDate()).padStart(2,'0');}
 function renderJasaLeadRatio(cur,sel,isAll,periodLabel,isCurrent){
-  var box=document.getElementById('kpi-jlr'); if(!box) return;
+  var box=document.getElementById('kpi-jlb'); if(!box) return;
   var f=function(n){return n.toLocaleString('id-ID');};
   var pt=function(n,d){return (n/d*100).toFixed(1).replace('.',',')+'%';};
   function card(ico,lbl,val,sub){return '<div class="kpi-card"><span class="kpi-ico">'+ico+'</span><span class="kpi-lbl">'+lbl+'</span><span class="kpi-val">'+esc(String(val))+'</span><span class="kpi-sub">'+sub+'</span></div>';}
@@ -2168,16 +2167,16 @@ function renderJasaLeadRatio(cur,sel,isAll,periodLabel,isCurrent){
   var nB=nL+nF, ok=(lead!==null&&lead>0);
   if(lead===0){ why=first&&!isAll&&sel<first.slice(0,7)?'Lead Masuk baru tercatat sejak '+dLabelID(first):'Belum ada lead di periode ini'; }
   var sinceTxt=first?' · tercatat sejak '+dLabelID(first):'';
-  box.innerHTML=
-    card('📥','Lead Masuk',lead===null?'—':f(lead),lead===null?why:'Leads Jasa · Dengan + Tanpa Kode'+(isAll?sinceTxt:''))+
-    card('🎯','Rasio Kontribusi Leads',ok?pt(nB,lead):'—',ok?f(nB)+' dari '+f(lead)+' Lead Masuk (Leads '+f(nL)+' + Follow Up bulan ini '+f(nF)+')':(why||'Lead Masuk belum terbaca'))+
-    card('📣','Leads → Survey',ok?pt(nL,lead):'—',ok?f(nL)+' dari '+f(lead)+' Lead Masuk':(why||''))+
-    card('🔁','Follow Up bulan ini → Survey',ok?pt(nF,lead):'—',ok?f(nF)+' dari '+f(lead)+' Lead Masuk':(why||''));
+  var rc=card('🎯','Rasio Kontribusi Leads',ok?pt(nB,lead):'—',ok?f(nB)+' dari '+f(lead)+' Lead Masuk'+(isAll?sinceTxt:''):(why||'Lead Masuk belum terbaca'));
+  // satu kartu di grid "Komposisi survey", persis setelah "Kontribusi Leads Baru"
+  var old=box.querySelector('[data-jlr]'); if(old) old.remove();
+  var tmp=document.createElement('div'); tmp.innerHTML=rc; var el=tmp.firstChild; el.setAttribute('data-jlr','1');
+  var kids=box.children; if(kids.length>=2) kids[1].insertAdjacentElement('afterend',el); else box.appendChild(el);
   if(ok){
     if(nB>lead) msgs.push(secNote('warn','⚠️','Rasio di atas 100%: survey berkategori Leads + Follow Up bulan ini ('+f(nB)+') lebih banyak dari Lead Masuk ('+f(lead)+'). Cek apakah lead sudah diinput lengkap di app Leads Jasa, atau kategori survey salah diisi.'));
     if(!nB) msgs.push(secNote('warn','⚠️','Ada '+f(lead)+' Lead Masuk tapi tidak ada survey berkategori "Leads" atau "Follow Up bulan ini" di '+periodLabel+'. Kalau seharusnya ada, cek penulisan kategori di sheet.'));
     if(first&&(isAll||sel===first.slice(0,7))) msgs.push(secNote('info','ℹ️','Lead Masuk baru tercatat sejak '+dLabelID(first)+'.'+(skipped?' '+f(skipped)+' survey sebelum tanggal itu tidak dihitung di rasio ini.':' Survey sebelum tanggal itu tidak dihitung di rasio ini.')));
-    msgs.push(secNote('info','ℹ️','Rasio Kontribusi Leads = survey berkategori "Leads" + "Follow Up bulan ini", dibagi Lead Masuk di periode yang sama.'+(isCurrent?' Bulan ini belum selesai: sebagian lead masih dalam follow up, jadi rasio masih bisa naik.':'')+' Kategori survey diisi manual oleh CS.'));
+    msgs.push(secNote('info','ℹ️','Rasio Kontribusi Leads = (Leads + Follow Up bulan ini) ÷ Lead Masuk (app Leads Jasa) di periode yang sama.'+(isCurrent?' Bulan ini belum selesai: sebagian lead masih dalam follow up, jadi rasio masih bisa naik.':'')+' Kategori survey diisi manual oleh CS.'));
   }
   document.getElementById('note-jlr').innerHTML=msgs.join('');
 }

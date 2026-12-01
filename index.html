@@ -261,13 +261,12 @@ body{background:var(--bg);font-variant-numeric:tabular-nums;-webkit-font-smoothi
 .jasa-wrap .chart-badge{background:var(--ac-l);color:var(--ac-d)}
 .jasa-wrap .slbl.jasa-sec{padding-top:24px}
 #kpi-jasa{grid-template-columns:repeat(2,1fr)}
-#kpi-jlb{grid-template-columns:repeat(5,1fr)}
+#kpi-jlb{grid-template-columns:repeat(3,1fr)}
 .jlb-bar{display:flex;height:16px;border-radius:99px;overflow:hidden;background:var(--bdr)}
 .jlb-seg{height:100%}
 .jlb-legend{display:flex;flex-wrap:wrap;gap:8px 18px;margin-top:12px;font-size:12px;color:var(--txt2)}
 .jlb-legend b{color:var(--txt)}
 .jlb-legend i{display:inline-block;width:10px;height:10px;border-radius:50%;margin-right:6px;vertical-align:-1px}
-@media(max-width:1200px){#kpi-jlb{grid-template-columns:repeat(3,1fr)}}
 @media(max-width:750px){#kpi-jlb{grid-template-columns:repeat(2,1fr)}}
 .jasa-grow-up{color:#16A34A;font-weight:700}.jasa-grow-dn{color:#DC2626;font-weight:700}.jasa-grow-nt{color:var(--mut);font-weight:600}
 .jasa-pipe .kpi-grid{margin-bottom:12px}
@@ -867,7 +866,9 @@ function parseBiayaIklanAkun(table,kode){
   var code=String(arr[1]==null?'':arr[1]).trim();
   var real=parseAnyNum(arr[ci]), fc=parseAnyNum(arr[ci+1]);
   console.log('[Biaya Iklan '+kode+'] kode di sheet=',code,'| real=',arr[ci],'| fc=',arr[ci+1],'| len=',arr.length);
-  return {ym:ymNow,real:real,fc:fc,found:real>0||fc>0,codeOk:code===kode};
+  var yr=ymNow.split('-')[0], byYm={};
+  for(var mm=1;mm<=12;mm++){ var rv=parseAnyNum(arr[3+2*(mm-1)]); if(rv>0) byYm[yr+'-'+String(mm).padStart(2,'0')]=rv; }
+  return {ym:ymNow,real:real,fc:fc,found:real>0||fc>0,codeOk:code===kode,byYm:byYm};
 }
 
 // Kumasindo — cari baris bulan berjalan by NAMA BULAN
@@ -2030,7 +2031,10 @@ function renderJasa(){
   document.getElementById('note-jasa-ringkasan').innerHTML=n1;
 
   renderJasaLeadsBaru(cur,periodLabel,isCurrent);
-  renderJasaLeadRatio(cur,sel,isAll,periodLabel,isCurrent);
+  var jr=renderJasaLeadRatio(cur,sel,isAll,periodLabel,isCurrent), jc=renderJasaCostPerSurvey(cur,sel,isAll,periodLabel,isCurrent);
+  var jm=jr.msgs.concat(jc.msgs);
+  if(jr.ok||jc.ok) jm.push(secNote('info','ℹ️','Rasio Kontribusi Leads = (Leads + Follow Up bulan ini) ÷ Lead Masuk (app Leads Jasa). Cost Per Survey = Realisasi biaya iklan Jasa ÷ survey Leads + Follow Up bulan ini. Keduanya di periode yang sama.'+(isCurrent?' Bulan ini belum selesai: lead masih dalam follow up dan biaya masih bertambah, jadi angkanya masih bisa bergeser.':'')+' Kategori survey diisi manual oleh CS.'));
+  document.getElementById('note-jlr').innerHTML=jm.join('');
 
   // tabel Performa Survey: jumlah survey per bulan pada periode terpilih
   var perfMonths=isAll?Object.keys(monthsSeen).sort().reverse():[sel];
@@ -2176,11 +2180,45 @@ function renderJasaLeadRatio(cur,sel,isAll,periodLabel,isCurrent){
     if(nB>lead) msgs.push(secNote('warn','⚠️','Rasio di atas 100%: survey berkategori Leads + Follow Up bulan ini ('+f(nB)+') lebih banyak dari Lead Masuk ('+f(lead)+'). Cek apakah lead sudah diinput lengkap di app Leads Jasa, atau kategori survey salah diisi.'));
     if(!nB) msgs.push(secNote('warn','⚠️','Ada '+f(lead)+' Lead Masuk tapi tidak ada survey berkategori "Leads" atau "Follow Up bulan ini" di '+periodLabel+'. Kalau seharusnya ada, cek penulisan kategori di sheet.'));
     if(first&&(isAll||sel===first.slice(0,7))) msgs.push(secNote('info','ℹ️','Lead Masuk baru tercatat sejak '+dLabelID(first)+'.'+(skipped?' '+f(skipped)+' survey sebelum tanggal itu tidak dihitung di rasio ini.':' Survey sebelum tanggal itu tidak dihitung di rasio ini.')));
-    msgs.push(secNote('info','ℹ️','Rasio Kontribusi Leads = (Leads + Follow Up bulan ini) ÷ Lead Masuk (app Leads Jasa) di periode yang sama.'+(isCurrent?' Bulan ini belum selesai: sebagian lead masih dalam follow up, jadi rasio masih bisa naik.':'')+' Kategori survey diisi manual oleh CS.'));
   }
-  document.getElementById('note-jlr').innerHTML=msgs.join('');
+  return {msgs:msgs,ok:ok};
 }
 function dLabelID(t){var a=String(t).split('-');return parseInt(a[2],10)+' '+MONTHS_ID[parseInt(a[1],10)-1].slice(0,3)+' '+a[0];}
+
+// ── COST PER SURVEY (Breakdown Jasa, ikut dropdown periode) ──
+// = Realisasi Biaya Iklan Proyek (Kumasindo, akun 06.1301) ÷ survey "Leads" + "Follow Up bulan ini"
+// Realisasi per bulan dibaca dari baris akun yang sama dengan Target Budget per Pekan (kolom Realisasi tiap bulan).
+// Semua Data: hanya bulan yang Realisasinya terisi; survey di bulan lain tidak ikut dihitung supaya pembilang & penyebut sejajar.
+function renderJasaCostPerSurvey(cur,sel,isAll,periodLabel,isCurrent){
+  var box=document.getElementById('kpi-jlb'); if(!box) return {msgs:[],ok:false};
+  var f=function(n){return n.toLocaleString('id-ID');};
+  function card(ico,lbl,val,sub){return '<div class="kpi-card"><span class="kpi-ico">'+ico+'</span><span class="kpi-lbl">'+lbl+'</span><span class="kpi-val">'+esc(String(val))+'</span><span class="kpi-sub">'+sub+'</span></div>';}
+  var A=(D.ads&&D.ads.proyek)||null, now=nowYM(), byYm=null, msgs=[], why='', months=[];
+  if(!A) why='Realisasi iklan belum terbaca';
+  else if(A.byYm) byYm=A.byYm;
+  else if(A.ym===now){ byYm={}; byYm[now]=A.real||0; }   // cache lama: hanya bulan berjalan sampai Refresh
+  else why='Realisasi iklan belum terbaca';
+  if(byYm){
+    if(isAll) months=Object.keys(byYm).filter(function(k){return byYm[k]>0&&k<=now;}).sort();
+    else months=(byYm[sel]>0)?[sel]:[];
+    if(!months.length){
+      why=(A&&!A.byYm&&!isAll&&sel!==now)?'Tekan Refresh untuk memuat Realisasi':'Realisasi iklan '+periodLabel+' belum ada di sheet';
+    }
+  }
+  var real=0, nB=0, outside=0;
+  months.forEach(function(k){real+=byYm[k];});
+  cur.forEach(function(r){var k=jasaCatKey(r.cat); if(!k) return; if(months.indexOf(r.ym)>=0) nB++; else outside++;});
+  var ok=(months.length>0&&nB>0);
+  var val='—', sub=why;
+  if(months.length&&!nB) sub='Belum ada survey Leads / Follow Up bulan ini';
+  if(ok){ val='Rp '+f(Math.round(real/nB)); sub='Rp '+f(Math.round(real))+' ÷ '+f(nB)+' survey Leads + Follow Up bulan ini'+(isAll?' · '+months.length+' bulan':''); }
+  var el=document.createElement('div'); el.innerHTML=card('🧾','Cost Per Survey',val,sub); el=el.firstChild; el.setAttribute('data-jcs','1');
+  var old=box.querySelector('[data-jcs]'); if(old) old.remove();
+  box.appendChild(el);
+  if(A&&A.codeOk===false) msgs.push(secNote('warn','⚠️','Kode akun di baris Biaya Iklan Proyek bukan 06.1301. Cek baris sheet yang dibaca, karena Realisasi bisa salah akun.'));
+  if(isAll&&months.length&&outside) msgs.push(secNote('info','ℹ️',f(outside)+' survey Leads / Follow Up bulan ini berada di bulan tanpa data Realisasi, jadi tidak dihitung di Cost Per Survey.'));
+  return {msgs:msgs,ok:ok};
+}
 
 // ── PIPELINE BISNIS JASA (bulan berjalan, TIDAK ikut dropdown periode) ──
 // Lead Masuk  : app Leads Jasa (Apps Script, action=range) — jumlah baris lead bulan ini

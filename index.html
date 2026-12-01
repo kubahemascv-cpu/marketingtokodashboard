@@ -261,13 +261,13 @@ body{background:var(--bg);font-variant-numeric:tabular-nums;-webkit-font-smoothi
 .jasa-wrap .chart-badge{background:var(--ac-l);color:var(--ac-d)}
 .jasa-wrap .slbl.jasa-sec{padding-top:24px}
 #kpi-jasa{grid-template-columns:repeat(2,1fr)}
-#kpi-jlb{grid-template-columns:repeat(4,1fr)}
+#kpi-jlb,#kpi-jlr{grid-template-columns:repeat(4,1fr)}
 .jlb-bar{display:flex;height:16px;border-radius:99px;overflow:hidden;background:var(--bdr)}
 .jlb-seg{height:100%}
 .jlb-legend{display:flex;flex-wrap:wrap;gap:8px 18px;margin-top:12px;font-size:12px;color:var(--txt2)}
 .jlb-legend b{color:var(--txt)}
 .jlb-legend i{display:inline-block;width:10px;height:10px;border-radius:50%;margin-right:6px;vertical-align:-1px}
-@media(max-width:1100px){#kpi-jlb{grid-template-columns:repeat(2,1fr)}}
+@media(max-width:1100px){#kpi-jlb,#kpi-jlr{grid-template-columns:repeat(2,1fr)}}
 .jasa-grow-up{color:#16A34A;font-weight:700}.jasa-grow-dn{color:#DC2626;font-weight:700}.jasa-grow-nt{color:var(--mut);font-weight:600}
 .jasa-pipe .kpi-grid{margin-bottom:12px}
 #kpi-pipeline{grid-template-columns:repeat(5,1fr)}
@@ -513,6 +513,10 @@ body{background:var(--bg);font-variant-numeric:tabular-nums;-webkit-font-smoothi
     <span class="slbl jasa-sec">🌱 Kontribusi Meta Ads</span>
     <div class="jasa-src" style="font-size:12.5px;font-weight:600;color:var(--txt2);margin-bottom:4px">Meta Ads sebagai penghasil Leads Baru</div>
     <div class="jasa-src" id="jlb-src"></div>
+    <div class="jasa-src" style="font-size:12.5px;font-weight:700;color:var(--txt2);margin:14px 0 6px">Rasio terhadap Lead Masuk (traffic)</div>
+    <div class="kpi-grid" id="kpi-jlr"></div>
+    <div id="note-jlr" style="margin:12px 0 18px"></div>
+    <div class="jasa-src" style="font-size:12.5px;font-weight:700;color:var(--txt2);margin:0 0 6px">Komposisi survey</div>
     <div class="kpi-grid" id="kpi-jlb"></div>
     <div class="chart-box" id="jlb-box" style="margin-top:12px">
       <div class="chart-hd">
@@ -2027,6 +2031,7 @@ function renderJasa(){
   document.getElementById('note-jasa-ringkasan').innerHTML=n1;
 
   renderJasaLeadsBaru(cur,periodLabel,isCurrent);
+  renderJasaLeadRatio(cur,sel,isAll,periodLabel,isCurrent);
 
   // tabel Performa Survey: jumlah survey per bulan pada periode terpilih
   var perfMonths=isAll?Object.keys(monthsSeen).sort().reverse():[sel];
@@ -2132,6 +2137,52 @@ function renderJasaLeadsBaru(cur,periodLabel,isCurrent){
   document.getElementById('note-jlb').innerHTML=n;
 }
 
+// ── RASIO KONTRIBUSI LEADS TERHADAP LEAD MASUK (Breakdown Jasa, ikut dropdown periode) ──
+// Pembilang : survey berkategori "Leads" + "Follow Up bulan ini" (sama dengan definisi leads baru di atas)
+// Penyebut  : Lead Masuk periode yang sama (app Leads Jasa, Dengan + Tanpa Kode)
+// Lead Masuk hanya tercatat sejak tanggal lead pertama di app Leads Jasa. Survey sebelum tanggal itu
+// tidak dihitung di rasio ini, supaya pembilang dan penyebut mencakup rentang waktu yang sama.
+function jlrDay(d){var x=d instanceof Date?d:new Date(d);if(isNaN(x))return '';return x.getFullYear()+'-'+String(x.getMonth()+1).padStart(2,'0')+'-'+String(x.getDate()).padStart(2,'0');}
+function renderJasaLeadRatio(cur,sel,isAll,periodLabel,isCurrent){
+  var box=document.getElementById('kpi-jlr'); if(!box) return;
+  var f=function(n){return n.toLocaleString('id-ID');};
+  var pt=function(n,d){return (n/d*100).toFixed(1).replace('.',',')+'%';};
+  function card(ico,lbl,val,sub){return '<div class="kpi-card"><span class="kpi-ico">'+ico+'</span><span class="kpi-lbl">'+lbl+'</span><span class="kpi-val">'+esc(String(val))+'</span><span class="kpi-sub">'+sub+'</span></div>';}
+  var L=D.jasa_lead||null, now=nowYM();
+  var lead=null, first=null, why='', msgs=[];
+  if(!L||!L.ok){ why='Lead Masuk gagal dimuat'; msgs.push(secNote('bad','❌','Lead Masuk gagal dimuat'+(L&&L.err?': '+esc(L.err):'')+'. Rasio belum bisa dihitung.')); }
+  else if(!L.byYm){
+    // cache lama (belum menyimpan lead per bulan): hanya bulan berjalan yang bisa dipakai sampai Refresh
+    if(!isAll&&sel===now&&L.ym===now) lead=L.total; else { why='Tekan Refresh untuk memuat Lead Masuk'; msgs.push(secNote('info','ℹ️','Data Lead Masuk periode ini belum termuat. Tekan tombol Refresh.')); }
+  } else {
+    first=L.first||null;
+    if(isAll){ lead=0; Object.keys(L.byYm).forEach(function(k){lead+=L.byYm[k];}); }
+    else lead=L.byYm[sel]||0;
+  }
+  // pembilang, dibatasi ke rentang yang punya data Lead Masuk
+  var nL=0,nF=0,skipped=0;
+  cur.forEach(function(r){
+    if(first&&jlrDay(r.dt)<first){ var kk=jasaCatKey(r.cat); if(kk) skipped++; return; }
+    var k=jasaCatKey(r.cat); if(k==='leads') nL++; else if(k==='fu') nF++;
+  });
+  var nB=nL+nF, ok=(lead!==null&&lead>0);
+  if(lead===0){ why=first&&!isAll&&sel<first.slice(0,7)?'Lead Masuk baru tercatat sejak '+dLabelID(first):'Belum ada lead di periode ini'; }
+  var sinceTxt=first?' · tercatat sejak '+dLabelID(first):'';
+  box.innerHTML=
+    card('📥','Lead Masuk',lead===null?'—':f(lead),lead===null?why:'Leads Jasa · Dengan + Tanpa Kode'+(isAll?sinceTxt:''))+
+    card('🎯','Rasio Kontribusi Leads',ok?pt(nB,lead):'—',ok?f(nB)+' dari '+f(lead)+' Lead Masuk (Leads '+f(nL)+' + Follow Up bulan ini '+f(nF)+')':(why||'Lead Masuk belum terbaca'))+
+    card('📣','Leads → Survey',ok?pt(nL,lead):'—',ok?f(nL)+' dari '+f(lead)+' Lead Masuk':(why||''))+
+    card('🔁','Follow Up bulan ini → Survey',ok?pt(nF,lead):'—',ok?f(nF)+' dari '+f(lead)+' Lead Masuk':(why||''));
+  if(ok){
+    if(nB>lead) msgs.push(secNote('warn','⚠️','Rasio di atas 100%: survey berkategori Leads + Follow Up bulan ini ('+f(nB)+') lebih banyak dari Lead Masuk ('+f(lead)+'). Cek apakah lead sudah diinput lengkap di app Leads Jasa, atau kategori survey salah diisi.'));
+    if(!nB) msgs.push(secNote('warn','⚠️','Ada '+f(lead)+' Lead Masuk tapi tidak ada survey berkategori "Leads" atau "Follow Up bulan ini" di '+periodLabel+'. Kalau seharusnya ada, cek penulisan kategori di sheet.'));
+    if(first&&(isAll||sel===first.slice(0,7))) msgs.push(secNote('info','ℹ️','Lead Masuk baru tercatat sejak '+dLabelID(first)+'.'+(skipped?' '+f(skipped)+' survey sebelum tanggal itu tidak dihitung di rasio ini.':' Survey sebelum tanggal itu tidak dihitung di rasio ini.')));
+    msgs.push(secNote('info','ℹ️','Rasio Kontribusi Leads = survey berkategori "Leads" + "Follow Up bulan ini", dibagi Lead Masuk di periode yang sama.'+(isCurrent?' Bulan ini belum selesai: sebagian lead masih dalam follow up, jadi rasio masih bisa naik.':'')+' Kategori survey diisi manual oleh CS.'));
+  }
+  document.getElementById('note-jlr').innerHTML=msgs.join('');
+}
+function dLabelID(t){var a=String(t).split('-');return parseInt(a[2],10)+' '+MONTHS_ID[parseInt(a[1],10)-1].slice(0,3)+' '+a[0];}
+
 // ── PIPELINE BISNIS JASA (bulan berjalan, TIDAK ikut dropdown periode) ──
 // Lead Masuk  : app Leads Jasa (Apps Script, action=range) — jumlah baris lead bulan ini
 // Closing Survey: Data Deals Survey bulan ini (D.jasa)
@@ -2140,9 +2191,11 @@ var JASA_LEADS_URL='https://script.google.com/macros/s/AKfycbxSbswMK8dkhfj1nzq_h
 var JASA_LEADS_TOKEN='leadsjasa';
 
 function fetchJasaLeads(){
+  // Seluruh riwayat lead (bukan cuma bulan ini) supaya rasio bisa mengikuti dropdown periode.
+  // byYm = jumlah lead per bulan, first = tanggal lead pertama yang tercatat.
   var ym=nowYM(), p=ym.split('-'), y=+p[0], m=+p[1];
   var last=new Date(y,m,0).getDate();
-  var from=ym+'-01', to=ym+'-'+String(last).padStart(2,'0');
+  var from='2020-01-01', to=ym+'-'+String(last).padStart(2,'0');
   var url=JASA_LEADS_URL+'?action=range&token='+encodeURIComponent(JASA_LEADS_TOKEN)+'&from='+from+'&to='+to+'&cb='+Date.now();
   var ctl=(typeof AbortController!=='undefined')?new AbortController():null;
   var timer=setTimeout(function(){if(ctl)ctl.abort();},20000);
@@ -2150,8 +2203,14 @@ function fetchJasaLeads(){
     clearTimeout(timer);
     if(!j||!j.ok) throw new Error((j&&j.error)||'Apps Script Leads Jasa menolak permintaan');
     if(!j.rows) throw new Error('Apps Script Leads Jasa belum versi terbaru (action range belum ada)');
-    console.log('[Jasa Lead] bulan',ym,'total lead =',j.rows.length);
-    return {ym:ym,ok:true,total:j.rows.length};
+    var byYm={}, first=null;
+    j.rows.forEach(function(r){
+      var t=String(r.tanggal||'').slice(0,10); if(!/^\d{4}-\d{2}-\d{2}$/.test(t)) return;
+      var k=t.slice(0,7); byYm[k]=(byYm[k]||0)+1;
+      if(first===null||t<first) first=t;
+    });
+    console.log('[Jasa Lead] bulan',ym,'total lead =',byYm[ym]||0,'| tercatat sejak',first,'| bulan:',Object.keys(byYm).length);
+    return {ym:ym,ok:true,total:byYm[ym]||0,byYm:byYm,first:first};
   }).catch(function(e){clearTimeout(timer);throw e;});
 }
 
